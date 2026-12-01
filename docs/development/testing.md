@@ -630,6 +630,9 @@ matching real-provider lane.
 | Client configuration or schema conversion | [Native client lane](client-verification.md)                  | Distinguish loopback models from live services               |
 | Agent investigation quality               | [Agent evaluation](#agent-evaluation-and-conformance-records) | Review transcript and scenario-specific evidence             |
 
+For a new ChatGPT Work build or a desktop-only report, use the
+[manual desktop check](client-verification.md#check-a-desktop-release).
+
 ### Provider-backed workflow verification
 
 For a new or changed provider-backed tool, select tests from the analyst's
@@ -774,7 +777,10 @@ an external oracle; comparing two paths through the same replacement algorithm
 does not preserve the old oracle. A negative probe inside a conditional or loop
 must assert that it ran. Check that the facts compared actually exist: `every`
 on an empty list, optional chaining, or comparing two missing values can pass
-without exercising the behavior. For a suspicious assertion, use an isolated
+without exercising the behavior. Call an MCP tool that the test uses as setup,
+such as `open_binary`, through `callOk` from `tests/support/mcp/toolResult.ts`:
+a refusal such as "nothing is open" also satisfies a later expected error,
+empty list, or null result. For a suspicious assertion, use an isolated
 controlled change that removes or alters the relevant fact; confirm the test
 fails at the intended assertion, then restore the change and rerun it.
 
@@ -974,7 +980,11 @@ To assert that a POSIX process or process group has stopped, use
 `processHasStopped` or `processGroupHasStopped` from
 `tests/support/process/observePosixProcess.ts`, not signal 0. Signal 0 still
 reaches a zombie, and an orphan stays one wherever PID 1 does not reap it, as in
-a container started without an init process.
+a container started without an init process. For the opposite claim, that a
+process REA must not signal is still running, use `expectProcessRunning` from
+the same module. Assert a removed path with `expectRemoved` from
+`tests/support/expectRemoved.ts`, which fails when no path was recorded;
+`access(list[0] ?? "")` passes then, because an empty path is also ENOENT.
 
 | Scenario                                                                                | Assertion and control                                                                                                                                                                                                                                                                     |
 | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1268,7 +1278,10 @@ require coverage and both preflights. A failed, canceled, skipped or missing
 selected quality job still fails the required gate.
 
 The separate **Mutation sweep** workflow runs both complete configurations daily
-and on manual dispatch. Each isolated job has a 90-minute budget. The sweep runs
+and on manual dispatch. Each isolated job has a 90-minute budget and passes
+`--concurrency 4` for its 4-vCPU runner; Stryker divides concurrency between
+TypeScript checkers and test runners, so the configurations' default of 2,
+kept for shared local machines, runs one test runner. The sweep runs
 outside the PR and release publication gates. `ci:full` requests full regression,
 coverage and provider qualification; it does not request a complete mutation
 sweep. Use the Mutation sweep workflow to request that result. Both jobs use the
@@ -1321,9 +1334,10 @@ for another. Workflow syntax and expression validation runs inside the required
 static-check job when workflow changes select it, avoiding a separate runner.
 Native, provider, fixture, SQLite compatibility, and website lanes wait for
 the fast static checks (typecheck, built lint, and format) to succeed before
-allocating their runners. Knip, duplication, architecture guards, test
-discovery, and the Python producer run in the separate full-tier deep static
-job and do not gate provider admission. On the fast tier, changes to Python
+allocating their runners. Knip runs in the build job on every code change,
+after the build produces the workers that package imports name. Duplication,
+architecture guards, test discovery, and the Python producer run in the
+separate full-tier deep static job and do not gate provider admission. On the fast tier, changes to Python
 bridges, analysis-efficiency inputs, or the Python test runner select a separate
 required Python job. That job installs locked dependencies and prepares the
 compiled runtime before the suite, because analysis-efficiency checks import
