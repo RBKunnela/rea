@@ -1,3 +1,4 @@
+import { hasUnpairedSurrogate } from "../kernel/hasUnpairedSurrogate.js";
 import { BinaryReader } from "../domain/binaryContainer.js";
 import { decodeStrictUtf8 } from "../domain/strictUtf8.js";
 import { parseJsonStringLiteral } from "../domain/jsonDuplicateMember.js";
@@ -9,7 +10,9 @@ import type {
   ModelTensor,
 } from "../domain/model/modelArtifact.js";
 import { ModelHeaderReader } from "./ModelHeaderReader.js";
+import { unrecognizedInput } from "../domain/parseFailure.js";
 import {
+  MODEL_FORMAT,
   MODEL_HEADER_BYTES,
   MODEL_JSON_NESTING,
   modelCapacityFailure,
@@ -65,21 +68,8 @@ class HeaderJson {
             return rejectModel("Invalid JSON string");
           // `text` was decoded via strict UTF-8, so only `\u` escapes can
           // introduce unpaired UTF-16 surrogates.
-          if (raw.includes("\\u")) {
-            for (let i = 0; i < value.length; i++) {
-              const code = value.charCodeAt(i);
-              if (code >= 0xd800 && code <= 0xdbff) {
-                const next = value.charCodeAt(i + 1);
-                if (next >= 0xdc00 && next <= 0xdfff) i++;
-                else
-                  rejectModel(
-                    "Safetensors JSON contains an unpaired surrogate",
-                  );
-              } else if (code >= 0xdc00 && code <= 0xdfff) {
-                rejectModel("Safetensors JSON contains an unpaired surrogate");
-              }
-            }
-          }
+          if (raw.includes("\\u") && hasUnpairedSurrogate(value))
+            rejectModel("Safetensors JSON contains an unpaired surrogate");
           return value;
         } catch (cause) {
           if (cause instanceof SyntaxError)
@@ -316,8 +306,12 @@ export const readSafetensorsHeader = async (
     (brace !== 0x7b || length > BigInt(MODEL_HEADER_BYTES))
   )
     rejectPickle();
+  // Neither GGUF magic nor a safetensors JSON header: another format's bytes, not a damaged model.
   if (brace !== 0x7b)
-    rejectModel("File does not contain a GGUF or safetensors header");
+    throw unrecognizedInput(
+      MODEL_FORMAT,
+      "File does not contain a GGUF or safetensors header",
+    );
   reader.requireFileExtent(8, length);
   const size = Number(length);
   reader.guarantee(size - 1);
