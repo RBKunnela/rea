@@ -194,6 +194,7 @@ const resolveHumanFailureProjection = (
 
 /** Optional executable-owned result surface for one CLI invocation. */
 export interface CliResultOutput {
+  readonly isTerminal: boolean;
   readonly handled: boolean;
   readonly failed: boolean;
   readonly error: AnalysisErrorProjection | undefined;
@@ -410,6 +411,9 @@ export const createCliResultOutput = (
     }
   };
   return {
+    get isTerminal() {
+      return isTerminalOutput(destination);
+    },
     get handled() {
       return handled;
     },
@@ -684,17 +688,14 @@ export const createCliResultOutput = (
           options.tokenOffset,
         )
       : undefined;
+    // Bare output keeps null and falls back to an empty object for omitted values.
     const document = options.fullOutput
       ? envelopeFailed
         ? errorDocument
         : filtered === undefined
           ? { ok: true, meta }
           : { ok: true, data: filtered, meta }
-      : // A selected null is a value; only a selection with no JSON value
-        // falls back to the empty document.
-        filtered === undefined ||
-          typeof filtered === "function" ||
-          typeof filtered === "symbol"
+      : hasNoJsonValue(filtered)
         ? {}
         : filtered;
     if (options.tokenCount) {
@@ -1105,6 +1106,11 @@ const normalizeSliceIndex = (index: number, length: number): number => {
     : Math.min(integer, length);
 };
 
+const hasNoJsonValue = (value: unknown): boolean =>
+  value === undefined ||
+  typeof value === "function" ||
+  typeof value === "symbol";
+
 /**
  * The streaming JSON writer requires JSON values in arrays. Copy only array
  * branches that need normalization so a parent selection never mutates its
@@ -1114,14 +1120,11 @@ const normalizeJsonArrayValues = (source: unknown[]): unknown[] => {
   let result: unknown[] | undefined;
   for (let index = 0; index < source.length; index += 1) {
     const value: unknown = source[index];
-    const normalized =
-      value === undefined ||
-      typeof value === "function" ||
-      typeof value === "symbol"
-        ? null
-        : Array.isArray(value)
-          ? normalizeJsonArrayValues(value)
-          : value;
+    const normalized = hasNoJsonValue(value)
+      ? null
+      : Array.isArray(value)
+        ? normalizeJsonArrayValues(value)
+        : value;
     if (normalized !== value) {
       result ??= source.slice();
       result[index] = normalized;
