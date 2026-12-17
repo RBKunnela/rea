@@ -683,6 +683,17 @@ rea extract-artifact ./kernelcache.im4p --json
 See [Image4 containers](../guides/apple/image4-containers.md) for IM4P, IM4M
 and IMG4 facts, keybag reporting, and what is not decrypted.
 
+Inventory and extract a Classic Mac OS PEF (`Joy!peff`) container:
+
+```sh
+rea inspect-artifact ./ClassicApp.pef --json
+rea extract-artifact ./ClassicApp.pef --json
+```
+
+See [Classic Mac OS PEF containers](../guides/apple/pef-containers.md) for
+container header fields, section tables, CFM imports and exports, and stored
+section extraction.
+
 Inventory a MetaTrader 4 or 5 compiled program and extract its stored ranges:
 
 ```sh
@@ -782,6 +793,19 @@ and network names, StringData arguments and icon location, ExtraData blocks
 including Tracker droid facts labelled derived, and derived observations such
 as argument length and a minimized ShowCommand. See
 [Windows Shell Link shortcuts](../guides/native/windows-shortcut.md).
+
+Inspect a Windows Prefetch (`.pf`) header without executing the recorded
+program:
+
+```bash
+rea inspect-artifact /absolute/path/to/GOOGLE.EXE-1A2B3C4D.pf --json
+```
+
+The workflow reports the executable name and its hash, the declared size beside
+the observed size, the recorded run count and whether a last-run timestamp is
+present. It reads the v17 and v23 fixed headers; MAM-compressed containers are
+identified but not decoded, and the timestamp value, volumes and read-ahead
+lists stay unknown. See [Windows Prefetch files](../guides/native/windows-prefetch.md).
 
 Inspect ELF PT_NOTE and SHT_NOTE tables without executing the image:
 
@@ -940,6 +964,18 @@ The workflow reports the pinned CPython version for the magic, PEP 552 hash or
 mtime/size fields, nested function names, and bytecode SHA-256. Bytecode is
 not decompiled. See [CPython pyc inspection](../python-pyc.md).
 
+Inspect a Python wheel (`.whl`) without installing it, importing it or
+contacting a package index:
+
+```bash
+rea inspect-python-wheel /absolute/path/to/demo_pkg-1.2.3-py3-none-any.whl --json
+```
+
+The workflow reports the file name's tags, `METADATA` and `WHEEL` fields,
+declared entry points, and a ZIP contents inventory in which each member is
+compared with its `RECORD` digest. A member that does not match is reported in
+the result, not as a failure. See [Python wheel inspection](../guides/artifacts/python-wheel.md).
+
 Inspect a local Debian `.deb` without installing it or running maintainer
 scripts:
 
@@ -1013,7 +1049,7 @@ unless `--no-include-env-values` is selected. Directory form only. See
 [OCI image layouts](../guides/artifacts/oci-image-layout.md).
 
 Scan a local file with YARA rule files you supply, using the installed `yara`
-command:
+command or YARA-X's `yr`:
 
 ```bash
 rea inspect-yara-matches /absolute/path/to/sample.bin \
@@ -1021,9 +1057,10 @@ rea inspect-yara-matches /absolute/path/to/sample.bin \
 ```
 
 The workflow reports matching rules with tags, metadata and string match
-offsets, bound to the SHA-256 of the file and of each rule file. Set
-`REA_YARA_COMMAND` when `yara` is not on `PATH`. A rule that does not compile
-is an input error naming its file. See [YARA rule matches](../guides/native/yara-matches.md).
+offsets, bound to the SHA-256 of the file and of each rule file. REA uses
+`REA_YARA_COMMAND` when set, else `yara` on `PATH`, else `yr` on `PATH`
+(`brew install yara-x` on macOS). A rule that does not compile is an input
+error naming its file. See [YARA rule matches](../guides/native/yara-matches.md).
 
 Complete `rea decompile --json` Evidence can be saved and inspected through
 `inspect-analysis-view` with an inline source and
