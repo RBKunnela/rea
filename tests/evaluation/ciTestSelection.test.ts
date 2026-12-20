@@ -854,6 +854,26 @@ it("requires the complete fixture path on direct and transitive consumer edges",
   }
 });
 
+it("traces a fixture required by a CommonJS helper alongside direct consumers", () => {
+  const fixture = "tests/fixtures/value.json";
+  const direct = "tests/boundary/mcp/direct.test.ts";
+  const indirect = "tests/boundary/mcp/loader.test.ts";
+  const sources = {
+    [fixture]: "{}",
+    [direct]: 'new URL("../../fixtures/value.json", import.meta.url);',
+    [indirect]: 'import loader from "../../fixtures/loader.cjs";',
+    "tests/fixtures/loader.cjs": 'module.exports = require("./value.json");',
+    "tests/boundary/mcp/example.test.ts": 'import "../../fixtures/sample.cjs";',
+    "tests/fixtures/sample.cjs": [
+      '// require("./value.json")',
+      'other.require("./value.json");',
+      'other?.require("./value.json");',
+      'require("./value.json" + suffix);',
+    ].join("\n"),
+  };
+  expect(selectedFiles(plan([fixture], sources))).toEqual([direct, indirect]);
+});
+
 it("traces JavaScript fixture modules transitively through JS and TS helpers", () => {
   const sources = {
     "tests/fixtures/fakeHopperReplies.mjs":
@@ -1061,3 +1081,62 @@ it("runs each selected file on one shard and still permits developer case filter
     numPendingTests: selectedCases - 1,
   });
 });
+
+it.each(["", ","])(
+  "keeps consumers that resolve fixture paths through ESM and CommonJS helpers (%j)",
+  (trailingComma) => {
+    const fixture = "tests/fixtures/value.json";
+    const direct = "tests/boundary/mcp/direct.test.ts";
+    const esm = "tests/boundary/mcp/esm.test.ts";
+    const loader = "tests/boundary/mcp/loader.test.ts";
+    const sources = {
+      [fixture]: "{}",
+      [direct]: 'new URL("../../fixtures/value.json", import.meta.url);',
+      [esm]: 'import "../../fixtures/read.mjs";',
+      "tests/fixtures/read.mjs": `export const file = import.meta.resolve("./value.json"${trailingComma});`,
+      [loader]: 'import "../../fixtures/read.cjs";',
+      "tests/fixtures/read.cjs": `module.exports = require.resolve("./value.json"${trailingComma});`,
+      "tests/boundary/mcp/example.test.ts":
+        'import "../../fixtures/sample.cjs";',
+      "tests/fixtures/sample.cjs": [
+        '// require.resolve("./value.json")',
+        'other.require.resolve("./value.json");',
+        'other.meta.resolve("./value.json");',
+        'require.resolve("./value.json" + suffix);',
+      ].join("\n"),
+    };
+    expect(selectedFiles(plan([fixture], sources))).toEqual([
+      direct,
+      esm,
+      loader,
+    ]);
+  },
+);
+
+it.each([
+  [
+    "CommonJS",
+    "read.cjs",
+    'module.exports = require.resolve("./value.json", { paths: [__dirname + "/alternate"] });',
+  ],
+  [
+    "ESM",
+    "read.mjs",
+    'export const file = import.meta.resolve("./value.json", new URL("./alternate/read.mjs", import.meta.url));',
+  ],
+])(
+  "keeps the full plan for %s resolver calls with an extra argument",
+  (_, name, source) => {
+    const fixture = "tests/fixtures/value.json";
+    const sources = {
+      [fixture]: "{}",
+      "tests/fixtures/alternate/value.json": "{}",
+      [`tests/fixtures/${name}`]: source,
+      "tests/boundary/mcp/lookup.test.ts": `import "../../fixtures/${name}";`,
+    };
+    expectFullPlan(
+      plan([fixture], sources),
+      `Input is not traced to tests: ${fixture}`,
+    );
+  },
+);
